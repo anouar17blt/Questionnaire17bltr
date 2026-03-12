@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Angioscanner - Expérience Interactive</title>
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <!-- Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&family=Raleway:wght@300;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --gold: #ffcc00;
+            --gold-glow: #ffcc0088;
+            --bg-dark: #050505;
+            --card-glass: rgba(20, 20, 20, 0.8);
+        }
+
+        * { box-sizing: border-box; transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: 
+                radial-gradient(circle at 10% 10%, #1a1500 0%, transparent 20%),
+                radial-gradient(circle at 90% 90%, #1a1500 0%, transparent 20%);
+            color: #fff;
+            font-family: 'Raleway', sans-serif;
+            margin: 0; padding: 0;
+            overflow-x: hidden;
+        }
+
+        /* أنيميشن الخلفية */
+        .glow-sphere {
+            position: fixed; width: 300px; height: 300px;
+            background: var(--gold-glow); filter: blur(120px);
+            border-radius: 50%; z-index: -1; opacity: 0.3;
+            animation: moveGlow 15s infinite alternate;
+        }
+        @keyframes moveGlow { 
+            0% { transform: translate(-50%, -50%); } 
+            100% { transform: translate(150%, 150%); } 
+        }
+
+        .navbar {
+            position: sticky; top: 0; z-index: 1000;
+            background: rgba(0,0,0,0.9); border-bottom: 2px solid var(--gold);
+            padding: 15px 25px; display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 5px 20px var(--gold-glow);
+        }
+
+        .container { max-width: 800px; margin: 0 auto; padding: 40px 20px; }
+
+        .header { text-align: center; margin-bottom: 60px; }
+        .header img { 
+            width: 140px; margin-bottom: 20px; 
+            filter: drop-shadow(0 0 15px var(--gold));
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        
+        .header h1 { 
+            font-family: 'Orbitron', sans-serif; font-size: 2.5rem; 
+            color: var(--gold); text-shadow: 0 0 10px var(--gold);
+            margin: 0; letter-spacing: 4px;
+        }
+
+        /* بطاقات الأسئلة */
+        .q-card {
+            background: var(--card-glass);
+            border: 1px solid #333;
+            border-radius: 30px;
+            padding: 40px;
+            margin-bottom: 40px;
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }
+        .q-card::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%;
+            background: var(--gold); box-shadow: 0 0 15px var(--gold);
+        }
+        .q-card:hover { border-color: var(--gold); transform: scale(1.02); }
+
+        .q-label { color: var(--gold); font-weight: bold; font-size: 0.9rem; margin-bottom: 15px; display: block; }
+        .q-text { font-size: 1.4rem; font-weight: 600; line-height: 1.4; margin-bottom: 30px; }
+
+        /* الأزرار المتفاعلة */
+        .opt-btn {
+            display: block; width: 100%; padding: 20px; margin-bottom: 15px;
+            background: rgba(255,255,255,0.03); border: 1px solid #222;
+            color: #fff; border-radius: 15px; cursor: pointer;
+            font-size: 1.1rem; text-align: left; position: relative;
+        }
+        .opt-btn:hover { background: rgba(255, 204, 0, 0.1); border-color: var(--gold); }
+        .opt-btn.active { 
+            background: var(--gold); color: #000; font-weight: 900; 
+            box-shadow: 0 0 30px var(--gold-glow);
+        }
+
+        .input-box {
+            width: 100%; padding: 20px; background: #000; border: 2px solid #222;
+            color: var(--gold); border-radius: 15px; font-size: 1.1rem; outline: none;
+        }
+        .input-box:focus { border-color: var(--gold); box-shadow: 0 0 20px var(--gold-glow); }
+
+        /* منطقة الأزرار النهائية */
+        .footer-action {
+            background: rgba(0,0,0,0.8); padding: 30px; border-radius: 30px;
+            border: 1px dashed var(--gold); text-align: center;
+        }
+        #send-btn {
+            background: var(--gold); color: #000; border: none;
+            padding: 20px 80px; border-radius: 15px; font-size: 1.5rem;
+            font-family: 'Orbitron', sans-serif; font-weight: 900; cursor: pointer;
+            box-shadow: 0 0 30px var(--gold-glow); width: 100%;
+        }
+        #send-btn:disabled { opacity: 0.2; filter: grayscale(1); cursor: not-allowed; }
+        #send-btn:hover:not(:disabled) { transform: translateY(-5px); box-shadow: 0 0 50px var(--gold); }
+
+        /* شاشة الشكر المتحركة */
+        #thanks-modal {
+            display: none; position: fixed; top:0; left:0; width:100%; height:100%;
+            background: #000; z-index: 5000; flex-direction: column; 
+            justify-content: center; align-items: center; text-align: center;
+        }
+        #thanks-modal img { width: 350px; border-radius: 30px; border: 8px solid var(--gold); margin-bottom: 20px; }
+
+        /* لوحة النتائج */
+        #admin-panel { display: none; padding: 40px; background: #000; min-height: 100vh; }
+        .stat-card {
+            background: #111; padding: 25px; border-radius: 20px; margin-bottom: 20px;
+            border-bottom: 4px solid var(--gold);
+        }
+        .prog-line { background: #222; height: 12px; border-radius: 6px; margin-top: 10px; overflow: hidden; }
+        .prog-fill { background: var(--gold); height: 100%; box-shadow: 0 0 10px var(--gold); }
+
+    </style>
+</head>
+<body>
+
+<div class="glow-sphere"></div>
+
+<nav class="navbar">
+    <div style="font-family: 'Orbitron'; color: var(--gold); font-size: 1.5rem;">INFSPM 2026</div>
+    <div id="prog-text" style="color: var(--gold); font-weight: bold;">0 / 25 RÉPONDU</div>
+</nav>
+
+<div id="survey-ui" class="container">
+    <div class="header">
+        <img src="1000033460.jpg" alt="Logo">
+        <h1>ANGIOSCANNER</h1>
+        <p style="color: #aaa; letter-spacing: 2px;">Impact de la communication sur la qualité de l’examen chez le sujet âgé</p>
+    </div>
+
+    <div id="questions-list"></div>
+
+    <div class="footer-action">
+        <p style="color: var(--gold); margin-bottom: 15px;">Assurez-vous d'avoir répondu à au moins 15 questions</p>
+        <button id="send-btn" disabled onclick="saveData()">ENVOYER LE DOSSIER</button>
+        <button onclick="adminCheck()" style="background:transparent; border:none; color:#222; margin-top:20px; cursor:pointer;">STATS LOGIN</button>
+    </div>
+    <div style="height: 100px;"></div>
+</div>
+
+<div id="thanks-modal">
+    <img src="1000037018.png" alt="Merci">
+    <h1 style="color: var(--gold); font-family: 'Orbitron';">TERMINÉ AVEC SUCCÈS!</h1>
+    <p style="font-size: 1.2rem;">Vos données ont été injectées dans le système cloud.</p>
+    <button onclick="location.reload()" style="background:var(--gold); padding:15px 50px; border:none; border-radius:10px; font-weight:bold; cursor:pointer; margin-top:20px;">FERMER</button>
+</div>
+
+<div id="admin-panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:40px;">
+        <h1 style="color:var(--gold); font-family:'Orbitron'">DASHBOARD ANALYTIQUE</h1>
+        <button onclick="location.reload()" style="background:red; color:#fff; border:none; padding:15px 30px; border-radius:10px; font-weight:bold; cursor:pointer;">RETOUR</button>
+    </div>
+    <div id="admin-results"></div>
+</div>
+
+<script>
+    // Firebase Setup
+    const firebaseConfig = { projectId: "angio-survey-medea" };
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    const questions = [
+        { id: 1, q: "Quel est votre sexe ?", opt: ["Masculin", "Féminin"] },
+        { id: 2, q: "Quelle est votre tranche d'âge ?", opt: ["20 – 30 ans", "31 – 40 ans", "41 – 50 ans", "Plus de 50 ans"] },
+        { id: 3, q: "Combien d'années d'expérience avez-vous dans le domaine de la radiologie ?", opt: ["Moins de 5 ans", "5 – 10 ans", "11 – 20 ans", "Plus de 20 ans"] },
+        { id: 4, q: "Quel est votre grade actuel (Manipulateur, Médecin, etc.) ?", type: "text" },
+        { id: 5, q: "Dans quel type d'établissement travaillez-vous ?", opt: ["Etablissement public hospitalier (EPH)", "Clinique privée"] },
+        { id: 6, q: "Réalisez-vous régulièrement des examens d'angioscanner ?", opt: ["Oui", "Non"] },
+        { id: 7, q: "Combien d'angioscanners réalisez-vous environ par mois ?", opt: ["0 – 5", "6 – 10", "11 – 20", "Plus de 20"] },
+        { id: 8, q: "L'angioscanner est-il pour vous l'examen de première intention pour l'exploration vasculaire ?", opt: ["Oui", "Non"] },
+        { id: 9, q: "Maîtrisez-vous parfaitement le protocole technique de l'angioscanner ?", opt: ["Oui", "Non"] },
+        { id: 10, q: "Disposez-vous d'un injecteur automatique dans votre service ?", opt: ["Oui", "Non"] },
+        { id: 11, q: "Recevez-vous fréquemment des patients âgés (plus de 65 ans) ?", opt: ["Oui", "Non"] },
+        { id: 12, q: "La réalisation d'un angioscanner chez un sujet âgé présente-t-elle plus de difficultés ?", opt: ["Oui", "Non"] },
+        { id: 13, q: "Quelle est la principale difficulté rencontrée avec le sujet âgé ?", opt: ["Problèmes de communication (audition, compréhension)", "Agitation ou incapacité de rester immobile", "Difficultés de positionnement et d'accès veineux"] },
+        { id: 14, q: "Adaptez-vous votre façon d'expliquer l'examen quand il s'agit d'un patient âgé ?", opt: ["Oui", "Non"] },
+        { id: 15, q: "Quelle technique de communication privilégiez-vous معهم ؟", opt: ["Parler plus lentement et plus fort", "Utiliser des gestes et des supports visuels", "Demander l'aide d'un accompagnant (famille)"] },
+        { id: 16, q: "Pensez-vous qu'une bonne communication influence directement la qualité de l'image ?", opt: ["Oui", "Non"] },
+        { id: 17, q: "Avez-vous déjà dû recommencer une acquisition à cause d'un défaut de compréhension du patient ?", opt: ["Oui", "Non"] },
+        { id: 18, q: "Prenez-vous plus de temps pour la préparation psychologique du sujet âgé ?", opt: ["Oui", "Non"] },
+        { id: 19, q: "La présence d'un proche facilite-elle la coopération du patient âgé ?", opt: ["Oui", "Non"] },
+        { id: 20, q: "Avez-vous reçu une formation spécifique sur la communication avec les personnes âgées ?", opt: ["Oui", "Non"] },
+        { id: 21, q: "Pensez-vous que le rôle du manipulateur est déterminant dans la réussite de l'examen ?", opt: ["Oui", "Non"] },
+        { id: 22, q: "Quel est selon vous le facteur le plus important pour réussir un angioscanner ?", opt: ["La performance technique du scanner", "La qualité de la communication et l'explication", "La rapidité d'exécution de l'examen"] },
+        { id: 23, q: "Arrivez-vous généralement à trouver des solutions aux difficultés rencontrées ?", opt: ["Oui", "Non"] },
+        { id: 24, q: "Quelles sont vos stratégies pour rassurer un patient particulièrement anxieux ?", type: "text" },
+        { id: 25, q: "Quelles sont vos suggestions pour améliorer la prise en charge des sujets âgés ?", type: "text" }
+    ];
+
+    let userAnswers = {};
+    const list = document.getElementById('questions-list');
+
+    questions.forEach((q, i) => {
+        const card = document.createElement('div');
+        card.className = 'q-card';
+        card.innerHTML = `<span class="q-label">ÉTAPE ${i+1} / 25</span><div class="q-text">${q.q}</div>`;
+        const wrap = document.createElement('div');
+        if(q.opt) {
+            q.opt.forEach(o => {
+                const b = document.createElement('button');
+                b.className = 'opt-btn'; b.innerText = o;
+                b.onclick = () => {
+                    Array.from(wrap.children).forEach(btn => btn.classList.remove('active'));
+                    b.classList.add('active');
+                    userAnswers[q.id] = o; updateProg();
+                };
+                wrap.appendChild(b);
+            });
+        } else {
+            const inp = document.createElement('input');
+            inp.className = 'input-box'; inp.placeholder = "Tapez ici...";
+            inp.oninput = () => {
+                if(inp.value.trim().length > 1) userAnswers[q.id] = inp.value;
+                else delete userAnswers[q.id];
+                updateProg();
+            }
+            wrap.appendChild(inp);
+        }
+        card.appendChild(wrap);
+        list.appendChild(card);
+    });
+
+    function updateProg() {
+        const count = Object.keys(userAnswers).length;
+        document.getElementById('prog-text').innerText = `${count} / 25 RÉPONDU`;
+        document.getElementById('send-btn').disabled = (count < 15);
+    }
+
+    async function saveData() {
+        const btn = document.getElementById('send-btn');
+        btn.innerText = "TRANSFERT..."; btn.disabled = true;
+        try {
+            await firebase.auth().signInAnonymously();
+            await db.collection("ANGIO_2026").add({
+                data: userAnswers,
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            document.getElementById('thanks-modal').style.display = 'flex';
+        } catch(e) {
+            alert("Erreur: " + e.message);
+            btn.innerText = "RÉESSAYER"; btn.disabled = false;
+        }
+    }
+
+    function adminCheck() {
+        if(prompt("Code Secret:") === "anwar17blt") {
+            document.getElementById('survey-ui').style.display = 'none';
+            document.getElementById('admin-panel').style.display = 'block';
+            showStats();
+        }
+    }
+
+    async function showStats() {
+        const out = document.getElementById('admin-results');
+        out.innerHTML = "<h2 style='text-align:center;'>CALCUL DES DONNÉES...</h2>";
+        const snap = await db.collection("ANGIO_2026").get();
+        const docs = snap.docs.map(d => d.data());
+        const total = docs.length;
+
+        let h = `<div style="text-align:center; background:var(--gold); color:#000; padding:20px; border-radius:20px; font-weight:900; margin-bottom:40px;">RÉPONSES TOTALES : ${total}</div>`;
+        
+        questions.forEach(q => {
+            h += `<div class="stat-card"><h3>${q.q}</h3>`;
+            if(q.opt) {
+                q.opt.forEach(o => {
+                    const count = docs.filter(d => d.data[q.id] === o).length;
+                    const prc = total > 0 ? ((count/total)*100).toFixed(1) : 0;
+                    h += `<div style="margin-top:15px;">
+                        <div style="display:flex; justify-content:space-between; font-weight:bold;"><span>${o}</span><span>${count} (${prc}%)</span></div>
+                        <div class="prog-line"><div class="prog-fill" style="width:${prc}%"></div></div>
+                    </div>`;
+                });
+            } else {
+                const feeds = docs.map(d => d.data[q.id]).filter(v => v);
+                h += `<div style="background:#000; padding:15px; border-radius:10px; margin-top:15px; border-left:4px solid var(--gold); max-height:100px; overflow-y:auto; font-size:0.9rem; color:#888;">${feeds.join(' | ')}</div>`;
+            }
+            h += `</div>`;
+        });
+        out.innerHTML = h;
+    }
+</script>
+</body>
+</html>
+
